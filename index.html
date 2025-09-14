@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Мой чат</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background-color: #f9f9f9;
+    }
+    .chat-container {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      padding: 20px;
+      margin-top: 30px;
+    }
+    .messages {
+      height: 300px;
+      overflow-y: auto;
+      border: 1px solid #eee;
+      padding: 10px;
+      margin-bottom: 15px;
+      border-radius: 8px;
+    }
+    .message {
+      margin: 8px 0;
+      padding: 8px 12px;
+      border-radius: 18px;
+      max-width: 70%;
+    }
+    .user-message {
+      background-color: #e3f2fd;
+      margin-left: auto;
+    }
+    .other-message {
+      background-color: #f0f0f0;
+      margin-right: auto;
+    }
+    .input-area {
+      display: flex;
+      gap: 10px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 20px;
+    }
+    button {
+      padding: 10px 20px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 20px;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    .auth-buttons {
+      text-align: center;
+      margin: 20px 0;
+    }
+    .auth-btn {
+      margin: 0 10px;
+      padding: 10px 20px;
+      border-radius: 20px;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-google {
+      background-color: #4285F4;
+      color: white;
+    }
+    .btn-telegram {
+      background-color: #0088cc;
+      color: white;
+    }
+    .logout {
+      color: #666;
+      text-decoration: none;
+      margin-top: 10px;
+      display: block;
+      text-align: center;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <h1>💬 Мой чат</h1>
+  <p>Напишите мне — я отвечу!</p>
+
+  <!-- Кнопки входа -->
+  <div class="auth-buttons">
+    <button class="auth-btn btn-google" id="googleBtn">Войти через Google</button>
+    <button class="auth-btn btn-telegram" id="telegramBtn">Войти через Telegram</button>
+  </div>
+
+  <!-- Личный профиль (скрыт до входа) -->
+  <div id="userProfile" class="hidden">
+    <p>Привет, <span id="userName"></span>!</p>
+    <a href="#" class="logout" id="logoutBtn">Выйти</a>
+  </div>
+
+  <!-- Чат -->
+  <div class="chat-container hidden" id="chatContainer">
+    <div class="messages" id="messages"></div>
+    <div class="input-area">
+      <input type="text" id="messageInput" placeholder="Напишите сообщение..." />
+      <button id="sendBtn">Отправить</button>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"></script>
+
+  <!-- Telegram Login Widget -->
+  <script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="Feit54" data-request-access="write" data-size="large" data-onauth="onTelegramAuth(user)" data-auth-url="https://t.me/Feit54"></script>
+
+  <script>
+    // === Настройка Firebase ===
+    const firebaseConfig = {
+      apiKey: "AIzaSyBvqQZJkXxYjVrWnDdHcNlLpUoZmGzAaBc",
+      authDomain: "your-project-id.firebaseapp.com",
+      projectId: "your-project-id",
+      storageBucket: "your-project-id.appspot.com",
+      messagingSenderId: "1234567890",
+      appId: "1:1234567890:web:abcdef1234567890abcdef"
+    };
+
+    // Инициализация Firebase
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // === Google Auth ===
+    document.getElementById('googleBtn').addEventListener('click', () => {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      auth.signInWithPopup(provider).then(result => {
+        showChat(result.user);
+      }).catch(error => {
+        alert("Ошибка входа: " + error.message);
+      });
+    });
+
+    // === Telegram Auth ===
+    window.onTelegramAuth = function(user) {
+      // Telegram не даёт email, поэтому используем username как ID
+      const userData = {
+        uid: user.id,
+        displayName: user.first_name + ' ' + user.last_name,
+        photoURL: user.photo_url || '',
+        email: null
+      };
+      auth.signInWithEmailAndPassword(userData.uid + '@telegram.local', 'temp')
+        .catch(() => {
+          // Если юзер ещё не создан — создаём
+          auth.createUserWithEmailAndPassword(userData.uid + '@telegram.local', 'temp')
+            .then(() => {
+              return auth.currentUser.updateProfile({
+                displayName: userData.displayName,
+                photoURL: userData.photoURL
+              });
+            })
+            .then(() => {
+              showChat(auth.currentUser);
+            });
+        })
+        .then(() => {
+          showChat(auth.currentUser);
+        });
+    };
+
+    // === Выход ===
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      auth.signOut().then(() => {
+        document.getElementById('chatContainer').classList.add('hidden');
+        document.getElementById('userProfile').classList.add('hidden');
+      });
+    });
+
+    // === Показать чат ===
+    function showChat(user) {
+      document.getElementById('userProfile').classList.remove('hidden');
+      document.getElementById('userName').textContent = user.displayName || 'Пользователь';
+      document.getElementById('chatContainer').classList.remove('hidden');
+
+      // Подписываемся на сообщения
+      db.collection('messages').orderBy('timestamp').onSnapshot(snapshot => {
+        const messagesDiv = document.getElementById('messages');
+        messagesDiv.innerHTML = '';
+        snapshot.forEach(doc => {
+          const msg = doc.data();
+          const isUser = msg.userId === user.uid;
+          const div = document.createElement('div');
+          div.className = 'message ' + (isUser ? 'user-message' : 'other-message');
+          div.textContent = msg.text;
+          messagesDiv.appendChild(div);
+        });
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+      });
+
+      // Отправка сообщения
+      document.getElementById('sendBtn').addEventListener('click', () => {
+        const input = document.getElementById('messageInput');
+        if (input.value.trim() === '') return;
+        db.collection('messages').add({
+          userId: user.uid,
+          displayName: user.displayName,
+          text: input.value,
+          timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        input.value = '';
+      });
+
+      document.getElementById('messageInput').addEventListener('keypress', e => {
+        if (e.key === 'Enter') document.getElementById('sendBtn').click();
+      });
+    }
+
+    // Проверка авторизации при загрузке
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        showChat(user);
+      }
+    });
+  </script>
+
+</body>
+</html>
